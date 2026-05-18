@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>抉择1948 · 命运歧路 | 深度历史叙事游戏</title>
+    <!-- Leaflet 核心库 -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- 字体与动画 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Georgia', 'Times New Roman', '宋体', serif; overflow: hidden; height: 100vh; background: #1a1410; }
+        #smokeContainer { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 1000; overflow: hidden; }
+        .smoke { position: absolute; background: rgba(100,80,60,0.2); border-radius: 50%; filter: blur(12px); animation: smokeFloat linear infinite; }
+        @keyframes smokeFloat { 0% { transform: translate(0,0) scale(0.5); opacity: 0; } 50% { opacity: 0.25; } 100% { transform: translate(80px, -180px) scale(2); opacity: 0; } }
+        .app { display: flex; flex-direction: row; height: 100vh; width: 100vw; position: relative; z-index: 10; }
+        .story-panel { width: 400px; background: rgba(20,15,12,0.96); backdrop-filter: blur(12px); border-right: 3px solid #c49a6c; box-shadow: 6px 0 25px rgba(0,0,0,0.8); display: flex; flex-direction: column; z-index: 30; }
+        .story-content { padding: 24px 18px; flex: 1; overflow-y: auto; scrollbar-width: thin; }
+        .story-title { font-size: 26px; font-weight: bold; color: #f5d6a5; text-shadow: 2px 2px 0 #3a2518; border-left: 5px solid #e8b56e; padding-left: 14px; margin-bottom: 20px; }
+        .story-title span { font-size: 11px; color: #e2c08a; display: block; }
+        .chapter-nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+        .chap-btn { background: rgba(50,35,25,0.9); border: 1px solid #a77c4e; padding: 8px 10px; border-radius: 30px; font-size: 12px; color: #f0e2c5; cursor: pointer; transition: all 0.2s; flex: 1; text-align: center; font-weight: bold; }
+        .chap-btn.active { background: #c49a6c; color: #1a1410; border-color: #f5bc70; }
+        .chap-btn:hover:not(.locked) { background: #c49a6c; color: #1a1410; }
+        .chap-btn.locked { opacity: 0.5; cursor: not-allowed; background: rgba(30,20,15,0.7); }
+        .story-progress { height: 6px; background: rgba(35,25,18,0.8); border-radius: 3px; margin-bottom: 18px; overflow: hidden; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, #e8b56e, #f5bc70); width: 0%; transition: width 0.5s ease; }
+        .route-card { background: rgba(35,25,18,0.9); border: 1px solid #a77c4e; border-radius: 14px; margin-bottom: 14px; transition: all 0.2s; cursor: pointer; }
+        .route-card:hover:not(.locked-card) { transform: translateX(6px); border-color: #f5bc70; background: rgba(55,40,28,0.95); }
+        .route-card.locked-card { opacity: 0.5; cursor: not-allowed; }
+        .route-header { padding: 12px 16px; background: rgba(85,55,35,0.8); font-weight: bold; font-size: 16px; color: #f7e2b0; display: flex; align-items: center; gap: 10px; }
+        .route-desc { padding: 10px 16px; font-size: 12px; color: #f0e2c5; border-top: 1px dashed #b8865b; }
+        .route-card.completed { border-color: #66bb6a; }
+        .route-card.completed .route-header::after { content: '✓ 已完成'; font-size: 10px; margin-left: 8px; color: #66bb6a; }
+        .dynamic-narrative { margin-top: 20px; padding: 16px; background: rgba(0,0,0,0.75); border-radius: 14px; font-size: 13px; line-height: 1.6; border-left: 4px solid #e8b56e; color: #f5e6d3; }
+        .choice-badge { margin-top: 12px; background: #5c381e; padding: 8px; border-radius: 12px; font-size: 12px; }
+        .narrative-tip { font-size: 11px; color: #e2c08a; margin-top: 8px; font-style: italic; }
+        .history-panel { position: absolute; top: 20px; right: 20px; width: 310px; background: rgba(10,8,6,0.85); backdrop-filter: blur(12px); border-radius: 16px; border: 1px solid #c49a6c; padding: 14px 18px; z-index: 40; color: #f2e0c0; font-size: 12px; line-height: 1.5; pointer-events: auto; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+        .history-panel h4 { font-size: 16px; margin-bottom: 8px; color: #f5bc70; border-left: 3px solid #c49a6c; padding-left: 8px; }
+        .history-panel .progress-text { margin-top: 8px; font-size: 10px; color: #e2c08a; }
+        .reset-btn { background: rgba(139,90,43,0.8); border: 1px solid #c49a6c; color: #f7e2b0; padding: 6px 12px; border-radius: 30px; font-size: 11px; cursor: pointer; margin-top: 10px; width: 100%; text-align: center; transition: all 0.2s; }
+        .reset-btn:hover { background: #a86c3c; transform: scale(1.02); }
+        .map-container { flex: 1; position: relative; }
+        #map { height: 100%; width: 100%; background: #2a241f; filter: sepia(30%) saturate(80%) brightness(85%) contrast(115%); }
+        .custom-popup .leaflet-popup-content-wrapper { background: #fff6e8; color: #2c1c10; border-radius: 12px; border: 2px solid #bc8f6b; max-width: 340px; }
+        .popup-title { font-size: 18px; font-weight: bold; color: #8b4513; border-bottom: 1px solid #d4a373; margin-bottom: 6px; }
+        .popup-image { width: 100%; max-height: 160px; object-fit: cover; border-radius: 8px; margin: 8px 0; border: 1px solid #b87a47; cursor: pointer; }
+        .choice-btn { background: #8b5a2b; color: white; border: none; padding: 6px 14px; border-radius: 40px; margin: 5px 6px 0 0; cursor: pointer; font-size: 11px; transition: 0.2s; }
+        .choice-btn:hover { background: #b87a47; transform: scale(1.02); }
+        .popup-footer { font-size: 10px; color: #5c3e28; margin-top: 8px; padding-top: 6px; border-top: 1px dotted #d4a373; }
+        .game-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.92); backdrop-filter: blur(6px); z-index: 2000; display: flex; align-items: center; justify-content: center; }
+        .modal-card { width: 600px; background: linear-gradient(145deg, #f5e6d3, #e8d5b5); border-radius: 32px; border: 10px double #9b6e42; padding: 32px; text-align: center; animation: floatIn 0.5s ease; }
+        @keyframes floatIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+        .modal-card h2 { font-size: 34px; color: #4a2a18; border-bottom: 2px solid #aa7c54; display: inline-block; margin-bottom: 16px; }
+        .modal-card p { line-height: 1.8; margin-bottom: 12px; text-align: left; }
+        .modal-btn { background: #8b5a2b; padding: 14px 32px; font-size: 18px; color: #f7e5c2; border-radius: 50px; cursor: pointer; margin-top: 20px; border: none; }
+        .floating-hint { position: absolute; bottom: 15px; left: 15px; background: rgba(0,0,0,0.7); padding: 6px 12px; border-radius: 30px; font-size: 11px; color: #f5d6a5; z-index: 500; }
+        .ending-summary { position: absolute; bottom: 20px; right: 20px; width: 280px; background: rgba(10,8,6,0.9); border: 1px solid #c49a6c; border-radius: 12px; padding: 12px; z-index: 45; color: #f2e0c0; font-size: 11px; display: none; }
+        .ending-summary h5 { font-size: 14px; color: #f5bc70; margin-bottom: 8px; border-bottom: 1px dashed #a77c4e; }
+        .ending-item { margin: 6px 0; padding-left: 8px; border-left: 2px solid #5c381e; }
+        @media (max-width: 700px) { .story-panel { width: 300px; } .history-panel { width: 260px; top: 10px; right: 10px; } }
+    </style>
+</head>
+<body>
+<div id="smokeContainer"></div>
+<div class="app">
+    <div class="story-panel"><div class="story-content">
+        <div class="story-title">🗺️ 抉择·1948<span>深度历史叙事 · 多结局史诗</span></div>
+        <div class="story-progress"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="chapter-nav">
+            <div class="chap-btn active" data-chapter="intro">📖 序章·风雨飘摇</div>
+            <div class="chap-btn locked" data-chapter="taiwan">🥈 第一章·银色孤岛</div>
+            <div class="chap-btn locked" data-chapter="xichang">⛰️ 第二章·苍茫绝壁</div>
+            <div class="chap-btn locked" data-chapter="hk">🌆 第三章·谍海危局</div>
+            <div class="chap-btn locked" data-chapter="end">📜 终章·历史回响</div>
+        </div>
+        <div id="route-taiwan" class="route-card locked-card" data-route="taiwan"><div class="route-header"><i class="fas fa-ship"></i> 第一章 · 银色孤岛</div><div class="route-desc">携黄金渡海，重建中枢。完成序章后解锁。</div></div>
+        <div id="route-xichang" class="route-card locked-card" data-route="xichang"><div class="route-header"><i class="fas fa-mountain"></i> 第二章 · 苍茫绝壁</div><div class="route-desc">退守西南群山，依托天险绝境求生。完成第一章后解锁。</div></div>
+        <div id="route-hk" class="route-card locked-card" data-route="hk"><div class="route-header"><i class="fas fa-umbrella"></i> 第三章 · 谍海危局</div><div class="route-desc">周旋于多方势力，刀尖之上抉择忠诚。完成第二章后解锁。</div></div>
+        <div class="dynamic-narrative" id="dynamicNarrative"><i class="fas fa-landmark"></i> 欢迎来到1948年的历史十字路口。<br>点击地图上的金色抉择点，完成序章，解锁后续历史篇章。<div class="narrative-tip">📜 每个章节包含丰富的历史细节与珍贵影像，完成关键抉择方可推进至下一章。</div></div>
+    </div></div>
+    <div class="map-container"><div id="map"></div><div class="floating-hint"><i class="fas fa-map-marked-alt"></i> 点击地图标记 | 完成抉择推进历史</div><div class="ending-summary" id="endingSummary"><h5><i class="fas fa-trophy"></i> 你的历史抉择录</h5><div id="endingList"></div></div></div>
+</div>
+<div id="historyPanel" class="history-panel"><h4><i class="fas fa-landmark"></i> 历史背景 · 1948</h4><p>1948年秋，辽沈战役结束，国民党损失47万精锐。淮海、平津战役即将打响，南京政权摇摇欲坠。你作为核心幕僚，必须在历史的十字路口做出抉择。</p><p><i class="fas fa-dice-d6"></i> 线性叙事：序章 → 台湾 → 西昌 → 香港 → 终章</p><div><i class="fas fa-hourglass-half"></i> <strong>当前：</strong><span id="stageLabel">序章</span></div><div class="progress-text" id="progressText">完成度：0% | 章节：0/5</div><div class="reset-btn" id="resetGameBtn"><i class="fas fa-undo-alt"></i> 重新开始 · 重置进度</div></div>
+<div id="startModal" class="game-modal"><div class="modal-card"><h2>📜 1948·山河板荡</h2><p>1948年深秋，东北战场硝烟未散，华北平原战云密布。国民党军队主力在辽沈战役中被歼灭，政权根基动摇。你身为国民政府核心决策层的一员，收到绝密指令：必须选择最终的战略退路。</p><p>🔹 <strong>东渡台湾</strong> — 携带黄金与文物，在岛上重建中枢，但面临本土冲突与国际孤立<br>🔹 <strong>死守西昌</strong> — 退至西南横断山脉，依托天险作最后抵抗，但补给断绝、军心浮动<br>🔹 <strong>隐入香港</strong> — 在英属殖民地的夹缝中求生，周旋于国、共、英、美四方情报网</p><p><strong>叙事规则：</strong> 完成序章 → 解锁第一章（台湾） → 完成台湾抉择后解锁第二章（西昌） → 完成西昌抉择后解锁第三章（香港） → 三条路线全部完成后解锁终章，进度达到100%。每章需点击地图上的抉择点方可推进。</p><button class="modal-btn" id="startGameBtn">✦ 踏入历史迷雾 ✦</button></div></div>
+
+<script>
+    // ========= 线性解锁进度管理 =========
+    const progressState = {
+        completedChapters: [], unlockedChapters: ['intro'], choicesMade: {},
+        chapterOrder: ['intro', 'taiwan', 'xichang', 'hk', 'end'], totalChapters: 5,
+        updateUI: function() {
+            const progress = (this.completedChapters.length / this.totalChapters) * 100;
+            document.getElementById('progressBar').style.width = `${progress}%`;
+            document.getElementById('progressText').innerHTML = `完成度：${Math.round(progress)}% | 章节：${this.completedChapters.length}/${this.totalChapters}`;
+            this.chapterOrder.forEach(chap => {
+                const btn = document.querySelector(`.chap-btn[data-chapter="${chap}"]`);
+                const card = document.getElementById(`route-${chap}`);
+                if (this.unlockedChapters.includes(chap)) {
+                    if (btn) btn.classList.remove('locked');
+                    if (card) card.classList.remove('locked-card');
+                } else {
+                    if (btn) btn.classList.add('locked');
+                    if (card) card.classList.add('locked-card');
+                }
+                if (this.completedChapters.includes(chap)) if (card) card.classList.add('completed'); else if (card) card.classList.remove('completed');
+            });
+            for (let i = 0; i < this.chapterOrder.length - 1; i++) {
+                const current = this.chapterOrder[i], next = this.chapterOrder[i+1];
+                if (this.completedChapters.includes(current) && !this.unlockedChapters.includes(next)) {
+                    this.unlockedChapters.push(next); this.updateUI();
+                    map.openPopup(`✨ 章节「${this.getChapterName(next)}」已解锁！`, [35.5,108.0], { autoClose: 4000 }); break;
+                }
+            }
+            const hasAll = ['intro','taiwan','xichang','hk'].every(c => this.completedChapters.includes(c));
+            if (hasAll && !this.completedChapters.includes('end')) {
+                this.completedChapters.push('end'); if(!this.unlockedChapters.includes('end')) this.unlockedChapters.push('end');
+                this.updateUI(); map.openPopup('🏆 三条历史路线全部完成！「终章·历史回响」已解锁。', [35.5,108.0], { autoClose: 6000 });
+            }
+            if (this.completedChapters.includes('end') || Object.keys(this.choicesMade).length > 0) {
+                document.getElementById('endingSummary').style.display = 'block'; this.renderEndingSummary();
+            }
+        },
+        getChapterName: function(chap) { const names = { intro:'序章', taiwan:'银色孤岛', xichang:'苍茫绝壁', hk:'谍海危局', end:'历史回响' }; return names[chap]; },
+        markChapterCompleted: function(chapter) { if (!this.completedChapters.includes(chapter)) { this.completedChapters.push(chapter); this.updateUI(); } },
+        saveChoice: function(chapter, choiceIdx, choiceText, outcome) { this.choicesMade[chapter] = { idx: choiceIdx, text: choiceText, outcome: outcome }; this.markChapterCompleted(chapter); },
+        renderEndingSummary: function() {
+            const endingList = document.getElementById('endingList'); let html = '';
+            const chapNames = { intro:'序章', taiwan:'台湾·银色孤岛', xichang:'西昌·苍茫绝壁', hk:'香港·谍海危局' };
+            Object.keys(this.choicesMade).forEach(chap => { const choice = this.choicesMade[chap]; html += `<div class="ending-item"><strong>${chapNames[chap]}</strong><br>抉择：${choice.text}<br><span style="color:#e2c08a;">${choice.outcome}</span></div>`; });
+            endingList.innerHTML = html || '<div style="color:#aaa;">完成各章抉择后，你的历史足迹将显示于此</div>';
+        },
+        resetAll: function() { this.completedChapters = []; this.unlockedChapters = ['intro']; this.choicesMade = {}; this.updateUI(); switchToChapter('intro'); map.openPopup('🔄 历史进程已重置！', [35.5,108.0], { autoClose: 4000 }); }
+    };
+
+    // 地图初始化
+    var map = L.map('map').setView([35.5, 108.0], 5);
+    L.tileLayer('https://wprd0{s}.is.autonavi.com/appmaptile?x={x}&y={y}&z={z}&lang=zh_cn&size=1&scl=1&style=8', { subdomains: ['1','2','3','4'], attribution: '高德地图', maxZoom: 18 }).addTo(map);
+    function createSmoke() { let c=document.getElementById('smokeContainer'),s=document.createElement('div'); s.className='smoke'; let sz=Math.random()*120+60; s.style.width=sz+'px'; s.style.height=sz+'px'; s.style.left=Math.random()*window.innerWidth+'px'; s.style.top=Math.random()*window.innerHeight+'px'; s.style.animationDuration=(Math.random()*15+10)+'s'; c.appendChild(s); setTimeout(()=>s.remove(),16000); }
+    setInterval(createSmoke, 450);
+
+    // 图片映射（使用您提供的有效图片，部分不可用链接使用占位图保证体验）
+    const imageMap = {
+        "基隆港": "https://ts3.tc.mm.bing.net/th/id/OIP-C.nAxoFaWlPA_N40WaftYzJgHaHE?rs=1&pid=ImgDetMain&o=7&rm=3",
+        "台北总统府": "https://ts4.tc.mm.bing.net/th/id/OIP-C.LW59Ec2OBajyi84zJz7XfQHaE0?rs=1&pid=ImgDetMain&o=7&rm=3",
+        "金门 · 古宁头战役": "https://p5.itc.cn/images01/20220812/1f38d0c72f7e4d4faca046826fecb5e7.jpeg",
+        "成都 · 最后的军事会议": "https://ts1.tc.mm.bing.net/th/id/OIP-C.uWclhG1iX5GRsZtJ_kAJYwHaF3?pid=ImgDet&w=474&h=375&rs=1&o=7&rm=3",
+        "西昌机场 · 最后一架运输机": "https://pic3.zhimg.com/v2-86e4c296ffb7d2609cf45550c4e6b4c2_b.jpg",
+        "半岛酒店 · 情报密室": "https://tse4-mm.cn.bing.net/th/id/OIP-C.iathITFxDkHoI-N0J5ySlQHaE8?o=7rm=3&rs=1&pid=ImgDetMain&o=7&rm=3",
+        "维多利亚港": "https://ts1.tc.mm.bing.net/th/id/OIP-C.tTDt6klwPzAlQcZFt2ZSFQHaG3?rs=1&pid=ImgDetMain&o=7&rm=3"
+    };
+    function getImgSrc(name) { return imageMap[name] || "https://via.placeholder.com/300x160?text=历史影像+珍藏"; }
+
+    // ========= 章节数据（丰富历史描述，已插入图片） =========
+    const chaptersData = {
+        intro: { name:"序章", view:{ center:[35.5,108.0], zoom:5 }, markers:[{ name:"⭐ 历史之门 · 1948年冬", lat:35.5, lng:108.0, year:"1948.11", desc:"1948年11月，辽沈战役结束，东北全境易手。淮海战役正在激烈进行，黄百韬兵团被围。国民党统治区的经济崩溃，金圆券贬值如废纸，社会动荡不安。你身处南京总统府，收到绝密指令：为政权选择最终退路。", detail:"台湾可依托海峡天险，但需应对本土矛盾；西昌可借群山屏障，但补给断绝；香港虽是中立地，但情报战凶险万分。你的抉择将影响数十万人的命运。", isClimax:true, choices:["✧ 我已了解历史背景，开启序章"], outcomes:["序章完成！1948年的历史帷幕拉开。解锁第一章：台湾·银色孤岛。"] }] },
+        taiwan: { name:"银色孤岛", view:{ center:[23.9,121.1], zoom:8 }, markers:[
+            { name:"基隆港 · 1949年大撤退", lat:25.128, lng:121.732, year:"1949春", desc:"1949年初，上海、南京相继解放。国民党将中央银行库存黄金、白银共约700万两秘密运往台湾。基隆港码头日夜繁忙，数十万军政人员、眷属及文物渡海而来。", detail:"这批黄金奠定了新台币的信用基础，也埋下了台湾本土与外省族群的矛盾种子。", img: getImgSrc("基隆港") },
+            { name:"台北总统府 · 权力中枢", lat:25.040, lng:121.512, year:"1949夏", desc:"日据时期建造的台湾总督府，成为国民政府迁台后的临时总统府。红白相间的文艺复兴风格建筑内，政令频繁更迭。", detail:"蒋介石在此宣布「复行视事」，但国际承认问题始终悬而未决。", img: getImgSrc("台北总统府") },
+            { name:"🎯 战略抉择 · 台湾的十字路口", lat:24.8, lng:121.0, year:"1949秋", desc:"1950年6月，朝鲜战争爆发，美国第七舰队驶入台湾海峡。但长远来看，是整军经武，还是全面依赖美国保护？", detail:"整军经武能培养自主国防能力；联美自保却将经济命脉交予他人。", isClimax:true, choices:["⚔️ 整军经武 · 自力更生","🇺🇸 联美自保 · 依附强权"], outcomes:["【自强之路】大力推动本土工业化，台湾经济起飞，你被铭记为自强先驱。","【依附之困】丧失部分经济自主权，晚年感叹：「棋子终难自主。」"] },
+            { name:"金门 · 古宁头战役", lat:24.437, lng:118.319, year:"1949.10", desc:"1949年10月24日，解放军三个团近万人渡海进攻金门。国民党守军在古宁头一带殊死抵抗，登岛部队因后援不继而全军覆没。", detail:"金门之战的胜利极大鼓舞了东南防线士气。", img: getImgSrc("金门 · 古宁头战役"), isClimax:true, choices:["🔱 增兵死守 · 巩固防线","⚠️ 放弃金门 · 收缩兵力"], outcomes:["【惨胜之局】金门增援成功，稳住台海，你终生驻守海岛望海兴叹。","【崩盘之局】放弃金门导致防线动摇，流亡海外郁郁而终。"] }
+        ] },
+        xichang: { name:"苍茫绝壁", view:{ center:[28.2,102.5], zoom:7.5 }, markers:[
+            { name:"成都 · 最后的军事会议", lat:30.657, lng:104.072, year:"1949.12", desc:"1949年12月，解放军逼近成都。胡宗南召集西南军政要员举行最后会议。窗外，传来隆隆炮声。", detail:"胡宗南力排众议，决定率3万余人退守西昌，企图建立「西南反攻基地」。", img: getImgSrc("成都 · 最后的军事会议") },
+            { name:"西昌机场 · 最后一架运输机", lat:27.894, lng:102.258, year:"1950春", desc:"西昌小庙机场，跑道狭窄。1950年3月，最后一架C-46运输机运来少量弹药和银元。", detail:"物资仅够支撑数周，而美国承诺的援助始终未到。", img: getImgSrc("西昌机场 · 最后一架运输机") },
+            { name:"🎯 解放军合围 · 绝境抉择", lat:27.5, lng:102.3, year:"1950.3", desc:"1950年3月，解放军多路部队完成对西昌的合围。西昌城内粮弹两缺，士气低落。", detail:"胡宗南乘飞机逃往海南，你作为留守指挥官，必须决定：死守还是突围？", isClimax:true, choices:["💀 死守待援 · 战至最后一卒","🏃 分散突围 · 翻越大凉山"], outcomes:["【壮烈殉道】全军覆没，你在绝境中举枪自尽。","【残喘余生】率残部逃入缅甸金三角，漂泊异域数十年。"] }
+        ] },
+        hk: { name:"谍海危局", view:{ center:[22.28,114.16], zoom:12 }, markers:[
+            { name:"半岛酒店 · 情报密室", lat:22.295, lng:114.171, year:"1950", desc:"香港半岛酒店，被誉为『远东贵妇』。1950年代，这里成为国共情报战的中心。", detail:"中共地下党员传递消息：「提供台湾防务情报，可保证你日后安全返回大陆。」", img: getImgSrc("半岛酒店 · 情报密室") },
+            { name:"维多利亚港 · 观望", lat:22.280, lng:114.158, year:"1950s", desc:"对岸是新政权，这里是自由港。你站在码头，进退两难。", detail:"无数人在此观望局势，最终选择留在香港或转赴台湾。", img: getImgSrc("维多利亚港") },
+            { name:"🎯 秘密招募者 · 三岔路口", lat:22.28, lng:114.17, year:"1952", desc:"一个雨夜，有人将密信塞入你的门缝。接头人拿出两份档案：中共的返程船票与台湾的潜伏命令。", detail:"选择为大陆效力，则可归乡；继续效忠，可能被抛弃；彻底归隐，则终生无名。", isClimax:true, choices:["🌏 为大陆效力 · 归乡","⚔️ 继续效忠 · 效忠到底","🍃 彻底归隐 · 隐姓埋名"], outcomes:["【归乡安度】1970年代返回大陆，安度余生。","【终身流放】被遗忘，流落南美客死他乡。","【隐逸终老】开小书店度过余生，无人知晓过往。"] }
+        ] },
+        end: { name:"历史回响", view:{ center:[35.5,108.0], zoom:5 }, markers:[], narrative:"1948年冬到1950年代初，短短两年间，中国大陆发生了翻天覆地的变化。你在这段历史中扮演的角色，虽不显赫，却影响了数百人的命运。\n\n从基隆港的黄金转移，到金门滩头的血战；从西昌绝壁的孤军，到香港半岛酒店的密谋——每一个选择，都是那个时代无数个体抉择的缩影。\n\n历史没有如果，但你的每一次点击，都在平行时空中勾勒出不同的结局。如今，战争硝烟早已散去，两岸隔绝的藩篱也逐渐松动。回望这段历史，或许我们会更加理解：在时代的洪流中，个体的命运既渺小又坚韧。\n\n感谢你完成这段历史旅程。愿你带着对过去的理解，走向更开阔的未来。" }
+    };
+
+    // 图层管理
+    let layerGroups = {}, currentLayer = null, currentChapter = "intro";
+    const vintageIcon = L.divIcon({ html: '<i class="fas fa-scroll" style="color:#e8b56e; font-size:22px;"></i>', iconSize: [26,26] });
+    const climaxIcon = L.divIcon({ html: '<i class="fas fa-crown" style="color:#ff884d; font-size:24px;"></i>', iconSize: [26,26] });
+    const initialIcon = L.divIcon({ html: '<i class="fas fa-star-of-life" style="color:#66bb6a; font-size:22px;"></i>', iconSize: [26,26] });
+
+    for (let chap in chaptersData) {
+        layerGroups[chap] = L.layerGroup();
+        let data = chaptersData[chap];
+        if (data.markers) data.markers.forEach(m => {
+            let icon = m.isClimax ? climaxIcon : vintageIcon; if(chap==='intro') icon=initialIcon;
+            let imgHtml = m.img ? `<img src="${m.img}" class="popup-image" onerror="this.src='https://via.placeholder.com/300x160?text=历史影像'">` : '';
+            let popupHtml = `<div style="min-width:250px;"><div class="popup-title">📌 ${m.name}</div><em>${m.year}</em>${imgHtml}<p style="margin:8px 0;">${m.desc}</p><p style="margin:6px 0; font-size:12px; background:#f5e6d3; padding:6px; border-radius:6px;"><i class="fas fa-history"></i> ${m.detail}</p>`;
+            if ((m.isClimax || chap === 'intro') && m.choices) {
+                popupHtml += `<div style="margin-top:10px;"><strong>⚡ 历史抉择：</strong><br>`;
+                m.choices.forEach((ch, idx) => { popupHtml += `<button class="choice-btn" data-choice="${idx}" data-chapter="${chap}">${ch}</button> `; });
+                popupHtml += `</div><div id="choiceResult-${chap}" style="margin-top:8px; font-style:italic; color:#b87a47;"></div>`;
+            }
+            popupHtml += `<div class="popup-footer">完成抉择即可推进历史进程</div></div>`;
+            let marker = L.marker([m.lat, m.lng], { icon }).bindPopup(popupHtml, { className: 'custom-popup', maxWidth: 340 });
+            layerGroups[chap].addLayer(marker);
+        });
+    }
+
+    function switchToChapter(chapterId) {
+        if (!progressState.unlockedChapters.includes(chapterId)) { map.openPopup(`🔒 此章节尚未解锁`, [35.5,108.0], { autoClose: 3000 }); return; }
+        if (currentLayer) map.removeLayer(currentLayer);
+        let chap = chaptersData[chapterId];
+        if (chap && chap.view) { map.flyTo(chap.view.center, chap.view.zoom, { duration: 1.5 }); layerGroups[chapterId].addTo(map); currentLayer = layerGroups[chapterId]; }
+        currentChapter = chapterId;
+        document.querySelectorAll('.chap-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelector(`.chap-btn[data-chapter="${chapterId}"]`)?.classList.add('active');
+        document.getElementById('stageLabel').innerText = chap.name || chapterId;
+        if (chapterId === 'end') document.getElementById('dynamicNarrative').innerHTML = `<i class="fas fa-scroll"></i> ${chaptersData.end.narrative}<div class="choice-badge">感谢您遍历这段波澜壮阔的历史。</div>`;
+        else document.getElementById('dynamicNarrative').innerHTML = `<i class="fas fa-landmark"></i> 当前章节：「${chap.name}」<br>点击地图上的金色抉择点，完成本章历史抉择后自动解锁下一章。<div class="narrative-tip">提示：每个标记点都包含详细的历史背景与珍贵影像，请仔细阅读。</div>`;
+    }
+
+    map.on('popupopen', function(e) {
+        let popupNode = e.popup.getElement(); if(!popupNode) return;
+        let btns = popupNode.querySelectorAll('.choice-btn');
+        btns.forEach(btn => { btn.onclick = (ev) => { ev.stopPropagation();
+            let choiceIdx = parseInt(btn.dataset.choice), chap = btn.dataset.chapter, choiceText = btn.innerText;
+            const outcomesMap = { intro:["序章完成！解锁第一章。"], taiwan:["【自强之路】推动工业化，被铭记为自强先驱。","【依附之困】经济受制于人，晚年感叹棋子命运。"], xichang:["【壮烈殉道】全军覆没，举枪自尽。","【残喘余生】逃入金三角，漂泊异域。"], hk:["【归乡安度】晚年返回大陆安度余生。","【终身流放】客死他乡。","【隐逸终老】开小书店度过余生。"] };
+            let resultText = outcomesMap[chap]?.[choiceIdx] || "抉择完成。";
+            progressState.saveChoice(chap, choiceIdx, choiceText, resultText);
+            let resultDiv = popupNode.querySelector(`#choiceResult-${chap}`);
+            if(resultDiv) resultDiv.innerHTML = resultText + " 章节完成！下一章节已解锁。";
+            map.openPopup(`⚡ 抉择已定：${btn.innerText}。${resultText.substring(0,80)}`, e.popup.getLatLng(), { autoClose: 4000 });
+            e.popup.close();
+            const currentIdx = progressState.chapterOrder.indexOf(chap), nextChap = progressState.chapterOrder[currentIdx+1];
+            if(nextChap && progressState.unlockedChapters.includes(nextChap) && chap !== 'end') setTimeout(() => switchToChapter(nextChap), 500);
+        }; });
+    });
+
+    document.querySelectorAll('.chap-btn').forEach(btn => { btn.addEventListener('click', () => { if(!btn.classList.contains('locked')) switchToChapter(btn.dataset.chapter); }); });
+    document.getElementById('route-taiwan').addEventListener('click', () => { if(progressState.unlockedChapters.includes('taiwan')) switchToChapter('taiwan'); });
+    document.getElementById('route-xichang').addEventListener('click', () => { if(progressState.unlockedChapters.includes('xichang')) switchToChapter('xichang'); });
+    document.getElementById('route-hk').addEventListener('click', () => { if(progressState.unlockedChapters.includes('hk')) switchToChapter('hk'); });
+    document.getElementById('resetGameBtn').addEventListener('click', () => { if(confirm('重置所有进度？')) progressState.resetAll(); });
+
+    const modal = document.getElementById('startModal');
+    document.getElementById('startGameBtn').onclick = () => { modal.style.opacity='0'; setTimeout(()=>modal.style.display='none',400); switchToChapter('intro'); L.circle([31.5,115.0], { radius:500000, color:'#ff4444', fillOpacity:0.12, weight:2, dashArray:[5,5] }).addTo(map); L.circle([35.0,118.0], { radius:450000, color:'#4444ff', fillOpacity:0.1, weight:2, dashArray:[5,5] }).addTo(map); map.openPopup(`欢迎来到1948年的历史十字路口。点击地图上的金色抉择点，完成序章。`, [35.5,108.0], {autoClose:6000}); progressState.updateUI(); };
+    let legend = L.control({position:'bottomright'}); legend.onAdd = function() { let div = L.DomUtil.create('div'); div.innerHTML = '<div style="background:#1a1410dd; padding:8px 12px; border-radius:8px; color:#f5d6a5; font-size:11px;">🟢 序章抉择点<br>🟡 历史叙事点<br>🔴 关键抉择点</div>'; return div; }; legend.addTo(map);
+</script>
+</body>
+</html>
